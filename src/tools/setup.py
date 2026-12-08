@@ -21,11 +21,11 @@ def main() -> int:
         print(f"The configuration is not valid: {exc}", file=sys.stderr)
         return 1
     bot, client, _ = build_bot(config, sync_commands=True)
-    asyncio.run(register_commands_sync_emojis_and_set_avatar(config, bot, client))
+    asyncio.run(register_commands_sync_emojis_and_set_profile(config, bot, client))
     return 0
 
 
-async def register_commands_sync_emojis_and_set_avatar(
+async def register_commands_sync_emojis_and_set_profile(
     config: Config, bot: hikari.GatewayBot, client: lightbulb.Client
 ) -> None:
     # GatewayBot always builds a RESTClientImpl; starting only that keeps the gateway closed.
@@ -37,17 +37,17 @@ async def register_commands_sync_emojis_and_set_avatar(
         _LOGGER.info("Registered the slash commands")
         await ApplicationEmojis(rest).sync(await rest.fetch_application(), EMOJIS)
         if not config.apply_profile:
-            _LOGGER.info("APPLY_PROFILE is off, so the avatar stays as it is")
+            _LOGGER.info("APPLY_PROFILE is off, so the avatar and the banner stay as they are")
             return
         try:
-            await rest.edit_my_user(avatar=ASSETS / "avatar.png")
+            await rest.edit_my_user(avatar=ASSETS / "avatar.png", banner=ASSETS / "banner.gif")
         except hikari.RateLimitTooLongError as exc:
             _LOGGER.warning(
-                "Discord allows the next profile change in %.0f seconds, so the avatar stays as it is",
+                "Discord allows the next profile change in %.0f seconds, so the avatar and the banner stay as they are",
                 exc.retry_after,
             )
             return
-        _LOGGER.info("Set the avatar")
+        _LOGGER.info("Set the avatar and the banner")
     finally:
         await rest.close()
 

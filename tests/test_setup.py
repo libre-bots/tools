@@ -13,7 +13,7 @@ from librebots.kit import ApplicationEmojis, Config, EmojiFolderError
 
 from tools import setup
 from tools.app import ASSETS, EMOJIS, EXTENSIONS
-from tools.setup import register_commands_sync_emojis_and_set_avatar
+from tools.setup import register_commands_sync_emojis_and_set_profile
 
 
 class Discord:
@@ -29,29 +29,29 @@ class Discord:
         monkeypatch.setattr(setup, "ApplicationEmojis", self.emojis)
 
 
-async def test_the_step_registers_the_commands_syncs_the_emojis_and_sets_the_avatar(
+async def test_the_step_registers_the_commands_syncs_the_emojis_and_sets_the_profile(
     config: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     discord = Discord(monkeypatch)
 
-    await register_commands_sync_emojis_and_set_avatar(config, discord.bot, discord.client)
+    await register_commands_sync_emojis_and_set_profile(config, discord.bot, discord.client)
 
     discord.client.load_extensions.assert_awaited_once_with(*EXTENSIONS)
     discord.client.sync_application_commands.assert_awaited_once_with()
     discord.emojis.assert_called_once_with(discord.rest)
     discord.emojis.return_value.sync.assert_awaited_once_with(discord.application, EMOJIS)
-    discord.rest.edit_my_user.assert_awaited_once_with(avatar=ASSETS / "avatar.png")
+    discord.rest.edit_my_user.assert_awaited_once_with(avatar=ASSETS / "avatar.png", banner=ASSETS / "banner.gif")
     discord.rest.start.assert_called_once_with()
     discord.rest.close.assert_awaited_once_with()
 
 
-async def test_apply_profile_off_leaves_the_avatar_alone_and_still_syncs_the_emojis(
+async def test_apply_profile_off_leaves_the_profile_alone_and_still_syncs_the_emojis(
     config: Config, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     discord = Discord(monkeypatch)
     without_profile = msgspec.structs.replace(config, apply_profile=False)
 
-    await register_commands_sync_emojis_and_set_avatar(without_profile, discord.bot, discord.client)
+    await register_commands_sync_emojis_and_set_profile(without_profile, discord.bot, discord.client)
 
     discord.client.sync_application_commands.assert_awaited_once_with()
     discord.emojis.return_value.sync.assert_awaited_once_with(discord.application, EMOJIS)
@@ -78,7 +78,7 @@ async def test_an_emoji_sync_error_fails_the_step(
     discord.emojis.return_value.sync.side_effect = error
 
     with pytest.raises(type(error)):
-        await register_commands_sync_emojis_and_set_avatar(config, discord.bot, discord.client)
+        await register_commands_sync_emojis_and_set_profile(config, discord.bot, discord.client)
     discord.rest.edit_my_user.assert_not_awaited()
     discord.rest.close.assert_awaited_once_with()
 
@@ -98,7 +98,7 @@ async def test_a_long_rate_limit_only_warns(
     )
 
     with caplog.at_level(logging.WARNING, logger="tools.setup"):
-        await register_commands_sync_emojis_and_set_avatar(config, discord.bot, discord.client)
+        await register_commands_sync_emojis_and_set_profile(config, discord.bot, discord.client)
 
     assert "allows the next profile change in 900 seconds" in caplog.text
     discord.rest.close.assert_awaited_once_with()
@@ -111,5 +111,5 @@ async def test_any_other_error_fails_the_step(config: Config, monkeypatch: pytes
     )
 
     with pytest.raises(hikari.InternalServerError):
-        await register_commands_sync_emojis_and_set_avatar(config, discord.bot, discord.client)
+        await register_commands_sync_emojis_and_set_profile(config, discord.bot, discord.client)
     discord.rest.close.assert_awaited_once_with()
