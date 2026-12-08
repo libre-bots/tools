@@ -16,4 +16,5 @@ test:
 assets:
 	mkdir -p src/tools/assets/emojis
 	curl -fsSL -o src/tools/assets/avatar.png $(BRAND_URL)/tools/logo.png
+	curl -fsSL -o src/tools/assets/banner.gif $(BRAND_URL)/tools/banner.gif
 	for name in $(SHARED_EMOJIS); do curl -fsSL -o src/tools/assets/emojis/$$name.png $(BRAND_URL)/emojis/$$name.png || exit 1; done
