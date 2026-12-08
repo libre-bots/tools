@@ -1,0 +1,63 @@
+# Its own project name keeps it apart from the other bots' local stacks.
+name: librebots-tools
+
+services:
+  postgres:
+    image: postgres:19-alpine
+    environment:
+      POSTGRES_USER: hub
+      POSTGRES_PASSWORD: hub
+      POSTGRES_DB: hub
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hub -d hub"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  hub:
+    image: ghcr.io/libre-bots/hub:0.4.0
+    environment:
+      DATABASE_URL: postgres://hub:hub@postgres:5432/hub?sslmode=disable
+      HUB_BOT_TOKENS: tools=48122b3f540810ff65b64a3e31466d4ec57330bfa72f64e9c1e1d5e519a7b597
+    stop_grace_period: 15s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  setup:
+    build: .
+    entrypoint: ["python", "-m", "tools.setup"]
+    environment: &bot-environment
+      DISCORD_TOKEN_FILE: /run/secrets/discord_token
+      HUB_ADDRESS: hub:50051
+      HUB_TOKEN_FILE: /run/secrets/hub_token
+      HUB_TLS: "false"
+      OPERATOR_NAME: Development
+      OPERATOR_CONTACT: dev@example.org
+      PRIVACY_POLICY_URL: https://example.org/privacy
+      APPLY_PROFILE: "false"
+    secrets: &bot-secrets
+      - discord_token
+      - hub_token
+    restart: "no"
+
+  bot:
+    build: .
+    environment: *bot-environment
+    secrets: *bot-secrets
+    depends_on:
+      hub:
+        condition: service_healthy
+      setup:
+        condition: service_completed_successfully
+
+secrets:
+  discord_token:
+    file: ./secrets/discord_token
+  hub_token:
+    file: ./secrets/hub_token
+
+volumes:
+  postgres-data:

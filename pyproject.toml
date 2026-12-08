@@ -1,0 +1,65 @@
+[project]
+name = "librebots-tools"
+version = "0.0.0"
+description = "LibreTools, the tools bot of Libre Bots"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Libre Bots" }]
+requires-python = ">=3.15"
+dependencies = [
+    "hikari>=2.7.0",
+    "hikari-lightbulb>=3.2.7",
+    "hikari-risa>=1.4.0",
+    "librebots-hub>=0.4.0",
+    "librebots-kit>=0.7.1",
+]
+
+[project.urls]
+Source = "https://github.com/libre-bots/tools"
+
+[dependency-groups]
+dev = [
+    "pyright",
+    "pytest",
+    "pytest-asyncio",
+    "ruff",
+    # 1.85.0.20261122 needs _typeshed.FloatInt, which the newest pyright does not ship yet
+    "types-grpcio<1.85.0.20261122",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/tools"]
+artifacts = ["src/tools/assets/*"]
+
+[tool.uv]
+# hikari-lightbulb 3.2.7 pins hikari~=2.6.0 but works with 2.7.
+override-dependencies = ["hikari>=2.7.0"]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+pythonpath = ["tests"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py315"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.ruff.lint.isort]
+required-imports = ["from __future__ import annotations"]
+
+[tool.pyright]
+pythonVersion = "3.15"
+typeCheckingMode = "strict"
+include = ["src/tools", "tests"]
+extraPaths = ["src", "tests"]
+venvPath = "."
+venv = ".venv"

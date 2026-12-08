@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+.DS_Store
+.idea/
+.pytest_cache/
+.ruff_cache/
+dist/
+*.egg-info/
+secrets/
+src/tools/assets/

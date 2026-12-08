@@ -1,0 +1,51 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "github>libre-bots/.github//renovate/default"
+  ],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The brand images the Dockerfile downloads from libre-bots/.github.",
+      "managerFilePatterns": [
+        "/(^|/)Dockerfile$/"
+      ],
+      "matchStrings": [
+        "ARG BRAND_COMMIT=(?<currentDigest>[0-9a-f]{40})"
+      ],
+      "depNameTemplate": "libre-bots/.github",
+      "packageNameTemplate": "https://github.com/libre-bots/.github",
+      "datasourceTemplate": "git-refs",
+      "currentValueTemplate": "main"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Every commit to libre-bots/.github moves main; take the brand images, reviewed there, once a week.",
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchDepNames": [
+        "libre-bots/.github"
+      ],
+      "schedule": [
+        "* 0-5 * * 1"
+      ],
+      "automerge": true,
+      "platformAutomerge": true
+    },
+    {
+      "description": ".python-version follows the image, the Python the bot runs on.",
+      "matchManagers": [
+        "pyenv"
+      ],
+      "enabled": true
+    },
+    {
+      "matchDepNames": [
+        "python"
+      ],
+      "groupName": "Python"
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      bump:
+        description: Version bump.
+        type: choice
+        options: [patch, minor, major]
+        default: patch
+      prerelease:
+        description: Create a release candidate.
+        type: boolean
+        default: false
+
+concurrency: release
+
+permissions: {}
+
+jobs:
+  prepare:
+    permissions:
+      contents: write
+      packages: write
+      checks: read
+    uses: libre-bots/.github/.github/workflows/release-prepare.yml@4ceec5ca66f3e4ad2b85a03f24d14b281bbede0e # v0.1.0
+    with:
+      bump: ${{ inputs.bump }}
+      prerelease: ${{ inputs.prerelease }}
+      images: '[{"name":"tools","context":".","file":"Dockerfile"}]'
+
+  finish:
+    needs: prepare
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+      attestations: write
+    uses: libre-bots/.github/.github/workflows/release-finish.yml@4ceec5ca66f3e4ad2b85a03f24d14b281bbede0e # v0.1.0
+    with:
+      tag: ${{ needs.prepare.outputs.tag }}
+      version: ${{ needs.prepare.outputs.version }}
+      python-version: ${{ needs.prepare.outputs.python-version }}
+      previous-tag: ${{ needs.prepare.outputs.previous-tag }}
+      prerelease: ${{ needs.prepare.outputs.prerelease }}
+      images: ${{ needs.prepare.outputs.images }}
