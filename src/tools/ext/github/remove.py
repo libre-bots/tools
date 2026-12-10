@@ -71,6 +71,7 @@ class _Remove(
         others = [found for found in listed if found.id != connection.id]
         hint = paused_hint(bot, member, others, catalog, icons, mentions, locale)
         request = DeleteConnectionRequest(guild_id=guild_id, connection_id=connection.id)
+        answer_lost = False
         try:
             deleted = await call_hub("DeleteConnection", connections.DeleteConnection(request, timeout=HUB_TIMEOUT))
             # A /github channel in between may have given the connection another webhook.
@@ -79,6 +80,7 @@ class _Remove(
             # The hub may have deleted the connection before its answer got lost.
             if any(found.id == connection.id for found in await list_connections(connections, guild_id)):
                 raise
+            answer_lost = True
         except HubRequestError as exc:
             if exc.reason != "REASON_CONNECTION_NOT_FOUND":
                 raise
@@ -112,5 +114,9 @@ class _Remove(
         if webhook_left:
             left = catalog.text(locale, "tools-github-removed.webhook-left", channel=channel)
             lines.append(f"-# {with_icon(icons.markup('warning'), left)}")
+        elif answer_lost:
+            # Without the hub's answer the webhook comes from the earlier list, which a move may have outdated.
+            unconfirmed = catalog.text(locale, "tools-github-removed.cleanup-unconfirmed")
+            lines.append(f"-# {with_icon(icons.markup('warning'), unconfirmed)}")
         layout = ui.Container(*(ui.TextDisplay(line) for line in lines), accent_color=info.accent_color)
         await ctx.respond(**ui.render([*hint, layout]), ephemeral=True)

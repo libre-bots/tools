@@ -26,10 +26,9 @@ from librebots.tools.v1.github_pb2 import (
     PROBLEM_KIND_WEBHOOK_GONE,
     TARGET_KIND_REPOSITORY,
     Connection,
+    Webhook,
 )
 from librebots.tools.v1.github_pb2_grpc import GitHubServiceStub
-
-from tools.ext.github.listing import SHOWN_CONNECTIONS
 
 NEW_CHANNEL = hikari.Snowflake(201)
 DELETED_CHANNEL = hikari.Snowflake(299)
@@ -276,7 +275,7 @@ async def test_list_shows_only_connections_the_invoker_can_view(bot: GitHubBot, 
 
 async def test_list_counts_only_connections_the_invoker_can_view(bot: GitHubBot, github: GitHub) -> None:
     fake, _ = github
-    for number in range(SHOWN_CONNECTIONS):
+    for number in range(10):
         connection(fake, f"c{number}")
     for number in range(3):
         connection(fake, f"hidden{number}", NEW_CHANNEL)
@@ -401,3 +400,25 @@ async def test_the_starting_note_speaks_german(bot: GitHubBot) -> None:
         "Ich starte gerade noch und kenne die Kanäle dieses Servers noch nicht.",
         "-# Versuche es in ein paar Sekunden noch einmal.",
     ]
+
+
+@pytest.mark.parametrize("viewable", [False, True], ids=["hidden", "viewable"])
+async def test_secret_shows_a_new_secret_only_for_the_channel_the_hub_names(
+    bot: GitHubBot, github: GitHub, viewable: bool
+) -> None:
+    fake, _ = github
+    connection(fake)
+    staff = text_channel(NEW_CHANNEL, "staff")
+    staff.permission_overwrites = {} if viewable else {CALLER: NO_VIEW}
+    bot.channels[NEW_CHANNEL] = staff
+    fake.moved_after_listing["hub"] = Webhook(channel_id=NEW_CHANNEL, webhook_id=611, token="moved")
+
+    answer = await bot.command("secret", HUB)
+
+    assert fake.rotated != []
+    if viewable:
+        assert answer.texts[0].endswith("in <#201>.")
+        assert answer.texts[2].startswith("### Secret\n```\nsecret-1\n```")
+    else:
+        assert answer.texts == UNKNOWN
+        assert not [text for text in answer.texts if "secret-1" in text]

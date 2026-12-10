@@ -20,10 +20,13 @@ from tools.ext.github.group import github
 from tools.ext.github.hub_calls import list_connections
 from tools.ext.github.replies import TARGET_KINDS, escape_markdown, refusal, target_title, with_icon
 
-__all__ = ["SHOWN_CONNECTIONS"]
+__all__: list[str] = []
 
-# Discord takes 4000 characters of text in a message; ten connections with the longest names stay below that.
-SHOWN_CONNECTIONS = 10
+# Discord's limits for a message: characters of text, and components with the nested ones.
+_TEXT_LIMIT = 4000
+_COMPONENT_LIMIT = 40
+# The container, the header, two separators, the line that counts the rest and the footer.
+_COMPONENTS_AROUND_ROWS = 6
 _STATUSES = {
     CONNECTION_STATUS_WAITING_FOR_PING: ("warning", "tools-github-status.waiting"),
     CONNECTION_STATUS_ACTIVE: ("success", "tools-github-status.active"),
@@ -82,20 +85,17 @@ def _connections_overview(
         mentions.mention("github channel"),
         mentions.mention("github remove"),
     )
-    children: list[ui.ContainerChild] = [
-        ui.TextDisplay(
-            f"# {catalog.text(locale, 'tools-github-list.title')}\n"
-            f"-# {catalog.text(locale, 'tools-github-list.subtitle')}"
-        ),
-        ui.Separator(),
-    ]
+    header = (
+        f"# {catalog.text(locale, 'tools-github-list.title')}\n-# {catalog.text(locale, 'tools-github-list.subtitle')}"
+    )
     if not connections:
-        children.append(ui.TextDisplay(catalog.text(locale, "tools-github-list.empty", add=add)))
-        return ui.Container(*children, accent_color=accent)
+        empty = catalog.text(locale, "tools-github-list.empty", add=add)
+        return ui.Container(ui.TextDisplay(header), ui.Separator(), ui.TextDisplay(empty), accent_color=accent)
 
     # Paused connections come first, so that the ones to repair are shown before the others.
     ordered = sorted(connections, key=lambda connection: connection.status != CONNECTION_STATUS_PAUSED)
-    for connection in ordered[:SHOWN_CONNECTIONS]:
+    rows: list[str] = []
+    for connection in ordered:
         title = escape_markdown(target_title(catalog, locale, connection.target))
         kind = TARGET_KINDS.get(connection.target_kind, "other")
         where = catalog.text(locale, "tools-github-list.where", kind=kind, channel=f"<#{connection.channel_id}>")
@@ -109,13 +109,23 @@ def _connections_overview(
             delivery = catalog.text(locale, "tools-github-list.last-delivery", time=time)
         else:
             delivery = catalog.text(locale, "tools-github-list.no-delivery")
-        children.append(ui.TextDisplay(f"### {title}\n{where} · {status}\n-# {delivery}"))
-    if (hidden := len(connections) - SHOWN_CONNECTIONS) > 0:
+        rows.append(f"### {title}\n{where} · {status}\n-# {delivery}")
+    footer = f"-# {catalog.text(locale, 'tools-github-list.footer', add=add, channel=channel, remove=remove)}"
+
+    # The header, the footer and the line that counts the rest, for the most it could count, come first.
+    room = (
+        _TEXT_LIMIT - len(header) - len(footer) - len(catalog.text(locale, "tools-github-list.more", count=len(rows)))
+    )
+    shown: list[str] = []
+    for row in rows[: _COMPONENT_LIMIT - _COMPONENTS_AROUND_ROWS]:
+        if len(row) > room:
+            break
+        shown.append(row)
+        room -= len(row)
+    children: list[ui.ContainerChild] = [ui.TextDisplay(header), ui.Separator()]
+    children.extend(ui.TextDisplay(row) for row in shown)
+    if (hidden := len(rows) - len(shown)) > 0:
         children.append(ui.TextDisplay(catalog.text(locale, "tools-github-list.more", count=hidden)))
     children.append(ui.Separator())
-    children.append(
-        ui.TextDisplay(
-            f"-# {catalog.text(locale, 'tools-github-list.footer', add=add, channel=channel, remove=remove)}"
-        )
-    )
+    children.append(ui.TextDisplay(footer))
     return ui.Container(*children, accent_color=accent)

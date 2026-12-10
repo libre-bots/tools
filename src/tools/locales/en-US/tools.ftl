@@ -105,6 +105,7 @@ tools-github-removed = I no longer post GitHub's events for { $target } in { $ch
     .title = Connection removed
     .hint = Delete the webhook in GitHub too, under Settings → Webhooks, or GitHub keeps sending to an address that no longer exists.
     .webhook-left = I could not delete my webhook in { $channel }; you can delete it in that channel's settings under Integrations.
+    .cleanup-unconfirmed = I could not confirm the cleanup in Discord; if a webhook "LibreTools" is left in a channel, delete it in that channel's settings under Integrations.
 
 tools-github-starting = I'm still starting up and don't know this server's channels yet.
     .title = Just a moment

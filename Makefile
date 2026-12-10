@@ -22,6 +22,4 @@ assets:
 
 github-event:
 	uv run --locked python dev/github_event.py \
-		"$(or $(CONNECTION),$(error Set CONNECTION to the payload URL that /github add showed))" \
-		"$(or $(SECRET),$(error Set SECRET to the secret that /github add or /github secret showed))" \
-		"$(EVENT)"
+		"$(or $(CONNECTION),$(error Set CONNECTION to the payload URL that /github add showed))" "$(EVENT)"

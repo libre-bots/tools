@@ -39,7 +39,6 @@ from librebots.tools.v1.github_pb2 import (
 )
 from librebots.tools.v1.github_pb2_grpc import GitHubServiceStub
 
-from tools.ext.github.listing import SHOWN_CONNECTIONS
 from tools.ext.github.replies import choice_value
 
 OTHER_CHANNEL = hikari.Snowflake(201)
@@ -161,25 +160,29 @@ async def test_list_speaks_the_callers_language(bot: GitHubBot, github: GitHub) 
     ]
 
 
+def longest_name(number: int) -> str:
+    return f"{'a' * 39}/{number:03}{'b' * 97}"
+
+
 async def test_list_shows_paused_connections_before_the_others(bot: GitHubBot, github: GitHub) -> None:
     fake, _ = github
-    for number in range(SHOWN_CONNECTIONS + 2):
+    for number in range(30):
         fake.add(
             Connection(
                 id=f"c{number}",
                 guild_id=GUILD,
                 channel_id=CHANNEL,
-                target=f"libre-bots/repo-{number}",
-                status=CONNECTION_STATUS_PAUSED if number >= SHOWN_CONNECTIONS else CONNECTION_STATUS_ACTIVE,
-                pause_reason=PROBLEM_KIND_WEBHOOK_GONE if number >= SHOWN_CONNECTIONS else PROBLEM_KIND_UNSPECIFIED,
+                target=longest_name(number),
+                status=CONNECTION_STATUS_PAUSED if number >= 28 else CONNECTION_STATUS_ACTIVE,
+                pause_reason=PROBLEM_KIND_WEBHOOK_GONE if number >= 28 else PROBLEM_KIND_UNSPECIFIED,
             )
         )
 
     answer = await bot.command("list")
 
     titles = [text.partition("\n")[0] for text in answer.texts[1:-2]]
-    assert titles[:3] == ["### libre-bots/repo-10", "### libre-bots/repo-11", "### libre-bots/repo-0"]
-    assert answer.texts[-2] == "And 2 more connections."
+    assert titles[:3] == [f"### {longest_name(28)}", f"### {longest_name(29)}", f"### {longest_name(0)}"]
+    assert answer.texts[-2].startswith("And ")
 
 
 async def test_list_shows_a_status_it_does_not_know_plainly(bot: GitHubBot, github: GitHub) -> None:
@@ -206,15 +209,45 @@ async def test_list_without_connections_says_how_to_add_one(bot: GitHubBot, gith
     assert answer.texts == [LIST_HEADER, "No connections yet. Add one with </github add:900>."]
 
 
-async def test_list_counts_the_connections_it_leaves_out(bot: GitHubBot, github: GitHub) -> None:
+@pytest.mark.parametrize("locale", [hikari.Locale.EN_US, hikari.Locale.DE])
+async def test_list_fills_discords_4000_characters_and_counts_the_rest(
+    bot: GitHubBot, github: GitHub, locale: hikari.Locale
+) -> None:
     fake, _ = github
-    for number in range(SHOWN_CONNECTIONS + 2):
+    for number in range(40):
+        fake.add(
+            Connection(
+                id=f"c{number}",
+                guild_id=GUILD,
+                channel_id=1234567890123456789,
+                target_kind=TARGET_KIND_ORGANIZATION,
+                target=longest_name(number),
+                status=CONNECTION_STATUS_PAUSED,
+                pause_reason=PROBLEM_KIND_UNSPECIFIED,
+                last_delivery_at=LAST_DELIVERY,
+            )
+        )
+
+    answer = await bot.command("list", locale=locale)
+
+    rows = answer.texts[1:-2]
+    assert sum(len(text) for text in answer.texts) <= 4000
+    assert len(rows) > 10
+    assert answer.texts[-2] in (
+        f"And {40 - len(rows)} more connections.",
+        f"Und {40 - len(rows)} weitere Verbindungen.",
+    )
+
+
+async def test_list_shows_at_most_as_many_rows_as_discord_takes_components(bot: GitHubBot, github: GitHub) -> None:
+    fake, _ = github
+    for number in range(40):
         fake.add(Connection(id=f"c{number}", guild_id=GUILD, channel_id=CHANNEL, status=CONNECTION_STATUS_ACTIVE))
 
     answer = await bot.command("list")
 
-    assert len(answer.texts) == 1 + SHOWN_CONNECTIONS + 2
-    assert answer.texts[-2] == "And 2 more connections."
+    assert len(answer.texts) == 1 + 34 + 2
+    assert answer.texts[-2] == "And 6 more connections."
 
 
 async def test_list_shows_neither_the_payload_url_nor_the_secret(bot: GitHubBot) -> None:
@@ -344,6 +377,23 @@ async def test_remove_finishes_when_the_hub_deleted_the_connection_without_answe
     assert fake.connections == {}
     bot.rest.delete_webhook.assert_awaited_once_with(WEBHOOK)
     assert answer.texts[0] == f"### {SUCCESS_ICON} Connection removed"
+    assert answer.texts[3:] == [
+        f'-# {WARNING_ICON} I could not confirm the cleanup in Discord; if a webhook "LibreTools" is left in a '
+        "channel, delete it in that channel's settings under Integrations."
+    ]
+
+
+async def test_remove_after_a_lost_answer_says_so_in_german(bot: GitHubBot, github: GitHub) -> None:
+    fake, _ = github
+    repository(fake)
+    fake.answer_lost = True
+
+    answer = await bot.command("remove", chosen_connection("hub"), locale=hikari.Locale.DE)
+
+    assert answer.texts[3:] == [
+        f"-# {WARNING_ICON} Ob in Discord alles aufgeräumt ist, kann ich nicht bestätigen; ist in einem Kanal noch ein "
+        "Webhook „LibreTools“ übrig, lösche ihn in den Einstellungen des Kanals unter Integrationen."
+    ]
 
 
 async def test_remove_deletes_the_webhook_the_hub_names(bot: GitHubBot, github: GitHub) -> None:

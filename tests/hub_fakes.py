@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, AsyncIterator, Awaitable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 
 import grpc
@@ -117,7 +117,15 @@ class FakeGitHubService(github_pb2_grpc.GitHubServiceServicer):
         self.answer_lost = False
         self.failing_confirms = 0
         self.closed_streams = 0
+        self._changed = asyncio.Event()
         self._secrets = 0
+
+    async def until(self, condition: Callable[[], bool]) -> None:
+        """Wait up to two seconds for `condition`, checking it again after each confirmation and each ended stream."""
+        async with asyncio.timeout(2):
+            while not condition():
+                self._changed.clear()
+                await self._changed.wait()
 
     def add(self, connection: github_pb2.Connection) -> github_pb2.Connection:
         self.connections[connection.id] = connection
@@ -235,6 +243,7 @@ class FakeGitHubService(github_pb2_grpc.GitHubServiceServicer):
                 yield item
         finally:
             self.closed_streams += 1
+            self._changed.set()
 
     async def ConfirmConnectionProblem(
         self,
@@ -247,6 +256,7 @@ class FakeGitHubService(github_pb2_grpc.GitHubServiceServicer):
             self.failing_confirms -= 1
             await context.abort(grpc.StatusCode.UNAVAILABLE, "the hub is gone")
         self.confirmed.append(request)
+        self._changed.set()
         return github_pb2.ConfirmConnectionProblemResponse()
 
     async def _connection_of[Request, Response](

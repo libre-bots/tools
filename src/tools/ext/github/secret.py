@@ -9,6 +9,7 @@ from librebots.tools.v1.github_pb2 import CONNECTION_STATUS_WAITING_FOR_PING, Ro
 from librebots.tools.v1.github_pb2_grpc import GitHubServiceStub
 from risa import ui
 
+from tools.ext.github.checks import Access, connection_access
 from tools.ext.github.choices import offer_connections
 from tools.ext.github.group import HUB_TIMEOUT, github
 from tools.ext.github.hub_calls import list_connections
@@ -77,6 +78,16 @@ class _Secret(
             await ctx.respond(**ui.render([*hint, layout]), ephemeral=True)
             return
         connection = rotated.connection
+        # A /github channel in between may have moved the connection to a channel the member may not use.
+        if await connection_access(bot, member, connection.channel_id) is not Access.GRANTED:
+            _LOGGER.info(
+                "Withheld the new secret of a connection that moved to channel %s of guild %s",
+                connection.channel_id,
+                guild_id,
+            )
+            layout = unknown_connection(catalog, icons, mentions, locale)
+            await ctx.respond(**ui.render([*hint, layout]), ephemeral=True)
+            return
         _LOGGER.info(
             "Replaced the secret of a GitHub connection in channel %s of guild %s", connection.channel_id, guild_id
         )

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import AsyncGenerator, Callable, Mapping
+from collections.abc import AsyncGenerator, Mapping
 from http import HTTPStatus
 from typing import Any
 from unittest.mock import NonCallableMagicMock, create_autospec
@@ -89,7 +89,7 @@ class Watched:
     async def handled(self, item: ProblemItem) -> None:
         stream = await self.next_stream()
         await stream.put(item)
-        await until(lambda: len(self.fake.confirmed) == 1)
+        await self.fake.until(lambda: len(self.fake.confirmed) == 1)
 
     def notices(self) -> list[tuple[int, Answer]]:
         """Every notice the bot tried to post, with its channel, in order."""
@@ -147,12 +147,6 @@ def refused(channel_id: int) -> hikari.ForbiddenError:
     )
 
 
-async def until(condition: Callable[[], bool]) -> None:
-    async with asyncio.timeout(2):
-        while not condition():
-            await asyncio.sleep(0.01)
-
-
 @pytest.fixture
 async def watched() -> AsyncGenerator[Watched]:
     fake = FakeGitHubService()
@@ -189,7 +183,7 @@ async def test_posts_a_red_notice_in_the_connections_channel_and_confirms_the_pr
 
     await stream.put(problem(7))
     await stream.put(SNAPSHOT_DONE)
-    await until(lambda: len(watched.fake.confirmed) == 1)
+    await watched.fake.until(lambda: len(watched.fake.confirmed) == 1)
 
     ((channel, notice),) = watched.notices()
     assert channel == CHANNEL
@@ -205,7 +199,7 @@ async def test_posts_problems_that_arrive_after_the_snapshot(watched: Watched) -
 
     await stream.put(problem(8))
     await stream.put(problem(9))
-    await until(lambda: len(watched.fake.confirmed) == 2)
+    await watched.fake.until(lambda: len(watched.fake.confirmed) == 2)
 
     assert watched.fake.confirmed == [confirmed(8), confirmed(9)]
     assert watched.tried_channels() == [CHANNEL, CHANNEL]
@@ -291,7 +285,7 @@ async def test_a_failed_confirmation_does_not_post_the_notice_again(watched: Wat
     await first.put(problem(7))
     second = await watched.next_stream()
     await second.put(problem(7))
-    await until(lambda: len(watched.fake.confirmed) == 1)
+    await watched.fake.until(lambda: len(watched.fake.confirmed) == 1)
 
     assert watched.tried_channels() == [CHANNEL]
     assert watched.fake.confirmed == [confirmed(7)]
@@ -308,7 +302,7 @@ async def test_a_stream_left_after_a_failure_is_cancelled(watched: Watched) -> N
 
     await first.put(problem(7))
     await watched.next_stream()
-    await until(lambda: watched.fake.closed_streams == 1)
+    await watched.fake.until(lambda: watched.fake.closed_streams == 1)
 
     assert watched.fake.confirmed == []
 
@@ -532,7 +526,7 @@ async def test_a_discord_failure_leaves_the_problem_for_the_next_stream(watched:
     second = await watched.next_stream()
     assert watched.fake.confirmed == []
     await second.put(problem(7))
-    await until(lambda: len(watched.fake.confirmed) == 1)
+    await watched.fake.until(lambda: len(watched.fake.confirmed) == 1)
 
     assert watched.fake.confirmed == [confirmed(7)]
 
@@ -545,7 +539,7 @@ async def test_leaves_a_problem_of_an_unknown_kind_unconfirmed(
     with caplog.at_level(logging.WARNING, logger="tools.connection_problems"):
         await stream.put(problem(6, kind=PROBLEM_KIND_UNSPECIFIED))
         await stream.put(problem(7))
-        await until(lambda: len(watched.fake.confirmed) == 1)
+        await watched.fake.until(lambda: len(watched.fake.confirmed) == 1)
 
     assert watched.fake.confirmed == [confirmed(7)]
     assert "Leaving problem 6 of guild 100 unconfirmed" in caplog.text
@@ -560,7 +554,7 @@ async def test_reconnects_when_the_stream_ends(watched: Watched, end: grpc.Statu
     await first.put(end)
     second = await watched.next_stream()
     await second.put(problem(7))
-    await until(lambda: len(watched.fake.confirmed) == 1)
+    await watched.fake.until(lambda: len(watched.fake.confirmed) == 1)
 
     assert len(watched.fake.watched) == 2
     assert watched.fake.confirmed == [confirmed(7)]
@@ -570,9 +564,10 @@ async def test_close_stops_following(watched: Watched) -> None:
     await watched.next_stream()
 
     await watched.problems.close()
-    await asyncio.sleep(0.05)
+    await watched.fake.until(lambda: watched.fake.closed_streams == 1)
 
     assert watched.fake.streams.empty()
+    assert len(watched.fake.watched) == 1
     await watched.problems.close()
 
 

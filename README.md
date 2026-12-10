@@ -26,7 +26,8 @@ in the seconds after a start before Discord has sent the server; `/github list` 
   secret to enter in GitHub (Settings → Webhooks → Add webhook, content type `application/json`), for a repository or
   a whole organisation. The secret is shown only this once.
 - `/github list`: the server's connections with their channel, repository or organisation (once GitHub's first ping
-  has arrived), status and last delivery, paused ones first; it shows ten and counts the rest.
+  has arrived), status and last delivery, paused ones first; it shows as many as fit in one Discord message and counts
+  the rest.
 - `/github channel <connection> <channel>`: gives the connection a new webhook in the channel and deletes the old one.
   The payload URL and the secret stay, so nothing changes in GitHub, and whoever knows the secret can then post in the
   new channel; the reply says so, and `/github secret` replaces it. The same channel repairs a connection whose webhook
@@ -118,12 +119,16 @@ docker compose up --build
 The hub of the compose file takes GitHub's deliveries on `http://localhost:8080`, reachable from this machine only, so
 GitHub itself cannot reach it. `make github-event` stands in for GitHub: it sends one of GitHub's example payloads from
 `dev/github-events` (from [octokit/webhooks](https://github.com/octokit/webhooks), MIT) to a connection, signed with
-its secret. Run `/github add` in the test server, then:
+its secret. Run `/github add` in the test server, then paste the secret where `read` waits, so that it stays out of
+the shell's history and the process list, and send the events:
 
 ```sh
-make github-event CONNECTION=<payload url> SECRET=<secret> EVENT=ping
-make github-event CONNECTION=<payload url> SECRET=<secret> EVENT=push
+read -rs GITHUB_EVENT_SECRET && export GITHUB_EVENT_SECRET
+make github-event CONNECTION=<payload url> EVENT=ping
+make github-event CONNECTION=<payload url> EVENT=push
 ```
+
+Without `GITHUB_EVENT_SECRET`, the script asks for the secret on each run.
 
 `EVENT` is one of `ping`, `ping-organization`, `push`, `pull_request`, `issues`, `release` and `workflow_run` (a
 failed run). The ping comes first, as from GitHub: it names the repository, or with `ping-organization` the

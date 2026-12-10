@@ -4,13 +4,16 @@ import hashlib
 import hmac
 import json
 import threading
+import time
 import uuid
-from collections.abc import Iterator
+from collections.abc import Callable, Generator, Iterator
+from contextlib import contextmanager
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import github_event
 import pytest
-from github_event import EXAMPLES, main, signature, signed_delivery
+from github_event import EXAMPLES, SECRET_VARIABLE, main, signature, signed_delivery
 
 URL = "http://localhost:8080/github/connection-1"
 
@@ -67,13 +70,13 @@ def test_the_workflow_run_example_is_a_failed_run() -> None:
 
 def test_an_unknown_example_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
-        main([URL, "secret-1", "fork"])
+        main([URL, "fork"])
 
     assert "invalid choice" in capsys.readouterr().err
 
 
 def test_a_hub_that_does_not_answer_fails(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["http://127.0.0.1:1/github/connection-1", "secret-1", "ping"]) == 1
+    assert main(["http://127.0.0.1:1/github/connection-1", "ping"]) == 1
     assert "The hub did not answer" in capsys.readouterr().err
 
 
@@ -91,20 +94,58 @@ class FakeRelay(BaseHTTPRequestHandler):
         pass
 
 
+class StallingRelay(BaseHTTPRequestHandler):
+    """Answers with its headers and then sends no body."""
+
+    def do_POST(self) -> None:
+        self.rfile.read(int(self.headers["Content-Length"]))
+        self.send_response(202)
+        self.send_header("Content-Length", "100")
+        self.end_headers()
+        self.wfile.flush()
+        time.sleep(1)
+
+    def log_message(self, format: str, *args: object) -> None:
+        pass
+
+
+@contextmanager
+def relaying(handler: type[BaseHTTPRequestHandler]) -> Generator[str]:
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}/github/connection-1"
+    finally:
+        stopping = threading.Thread(target=server.shutdown, daemon=True)
+        stopping.start()
+        stopping.join(timeout=5)
+        thread.join(timeout=5)
+        server.server_close()
+        assert not stopping.is_alive() and not thread.is_alive(), "the fake relay did not stop within 5 seconds"
+
+
+def answering(typed: str) -> Callable[[str], str]:
+    def ask(prompt: str) -> str:
+        return typed
+
+    return ask
+
+
+@pytest.fixture(autouse=True)
+def secret(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv(SECRET_VARIABLE, "secret-1")
+
+
 @pytest.fixture
 def relay() -> Iterator[str]:
     FakeRelay.received = []
-    server = ThreadingHTTPServer(("127.0.0.1", 0), FakeRelay)
-    thread = threading.Thread(target=server.serve_forever)
-    thread.start()
-    yield f"http://127.0.0.1:{server.server_address[1]}/github/connection-1"
-    server.shutdown()
-    thread.join()
-    server.server_close()
+    with relaying(FakeRelay) as url:
+        yield url
 
 
 def test_main_sends_the_signed_example(relay: str, capsys: pytest.CaptureFixture[str]) -> None:
-    assert main([relay, "secret-1", "release"]) == 0
+    assert main([relay, "release"]) == 0
 
     ((headers, body),) = FakeRelay.received
     assert headers["X-GitHub-Event"] == "release"
@@ -117,6 +158,39 @@ def test_main_sends_the_signed_example(relay: str, capsys: pytest.CaptureFixture
 @pytest.mark.parametrize("url", ["", "localhost:8080/github/connection-1"], ids=["empty", "no-scheme"])
 def test_a_payload_url_without_http_is_refused(url: str, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit):
-        main([url, "secret-1", "ping"])
+        main([url, "ping"])
 
     assert "the payload URL starts with http:// or https://" in capsys.readouterr().err
+
+
+def test_the_secret_is_asked_for_when_the_environment_has_none(
+    relay: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.delenv(SECRET_VARIABLE)
+    monkeypatch.setattr(github_event.getpass, "getpass", answering("secret-2"))
+
+    assert main([relay, "ping"]) == 0
+
+    ((headers, body),) = FakeRelay.received
+    assert headers["X-Hub-Signature-256"] == "sha256=" + hmac.new(b"secret-2", body, hashlib.sha256).hexdigest()
+
+
+def test_an_empty_secret_is_refused(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]) -> None:
+    monkeypatch.delenv(SECRET_VARIABLE)
+    monkeypatch.setattr(github_event.getpass, "getpass", answering(""))
+
+    with pytest.raises(SystemExit):
+        main([URL, "ping"])
+
+    assert "the secret is empty" in capsys.readouterr().err
+
+
+def test_an_answer_that_stops_halfway_fails(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(github_event, "TIMEOUT", 0.2)
+
+    with relaying(StallingRelay) as url:
+        assert main([url, "ping"]) == 1
+
+    assert "The hub did not finish its answer within 0.2 seconds" in capsys.readouterr().err
