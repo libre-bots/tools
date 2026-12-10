@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Iterator
+from collections.abc import Collection, Iterator
+from http import HTTPStatus
 from pathlib import Path
 from unittest.mock import create_autospec
 
@@ -15,6 +16,7 @@ from librebots.kit import (
     ApplicationEmojis,
     BotInfo,
     Catalog,
+    CommandMentions,
     Config,
     Hub,
     HubUnavailableError,
@@ -22,9 +24,11 @@ from librebots.kit import (
     Privacy,
     connect_hub,
 )
+from librebots.tools.v1.github_pb2_grpc import GitHubServiceStub
 
 from tools import __main__ as bot_main
 from tools.app import EMOJIS, build_bot
+from tools.connection_problems import ConnectionProblems
 
 
 @pytest.fixture(autouse=True)
@@ -110,7 +114,7 @@ def test_the_start_loads_the_emojis_before_the_shards_connect(monkeypatch: pytes
     assert loaded == [(application, EMOJIS)]
 
 
-def test_stopping_closes_the_privacy_deletions_before_the_hub(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_stopping_closes_the_problems_and_the_privacy_deletions_before_the_hub(monkeypatch: pytest.MonkeyPatch) -> None:
     for name, value in ENVIRONMENT.items():
         monkeypatch.setenv(name, value)
     order: list[str] = []
@@ -130,11 +134,15 @@ def test_stopping_closes_the_privacy_deletions_before_the_hub(monkeypatch: pytes
         loop.run_until_complete(stop(bot))
         loop.close()
 
+    async def close_problems(_: ConnectionProblems) -> None:
+        order.append("problems closed")
+
     monkeypatch.setattr(Privacy, "close", close)
+    monkeypatch.setattr(ConnectionProblems, "close", close_problems)
     monkeypatch.setattr(hikari.GatewayBot, "run", run)
 
     assert bot_main.main([]) == 0
-    assert order == ["privacy closed", "hub closed"]
+    assert order == ["problems closed", "privacy closed", "hub closed"]
 
 
 def test_the_start_registers_the_bot_info_and_no_status_lines_of_its_own(
@@ -174,3 +182,107 @@ def test_the_start_registers_the_bot_info_and_no_status_lines_of_its_own(
         ),
         Presence(lines=()),
     ]
+
+
+def test_the_start_follows_the_connection_problems_of_the_process_shards(
+    monkeypatch: pytest.MonkeyPatch, hub: Hub
+) -> None:
+    started: list[tuple[list[int], int]] = []
+    mentions_loaded_before: list[int] = []
+    clients: list[lightbulb.Client] = []
+    registered: list[GitHubServiceStub] = []
+
+    def start(_: ConnectionProblems, shard_ids: Collection[int], shard_count: int) -> None:
+        started.append((sorted(shard_ids), shard_count))
+
+    def build_and_keep_the_client(
+        config: Config, *, sync_commands: bool
+    ) -> tuple[hikari.GatewayBot, lightbulb.Client, Catalog]:
+        built = build_bot(config, sync_commands=sync_commands)
+        clients.append(built[1])
+        return built
+
+    async def start_and_read_the_stub(bot: hikari.GatewayBot) -> None:
+        await bot.event_manager.dispatch(hikari.StartedEvent(app=bot), return_tasks=True)
+        async with clients[0].di.enter_context(lightbulb.di.Contexts.DEFAULT) as container:
+            registered.append(await container.get(GitHubServiceStub))
+
+    def run(bot: hikari.GatewayBot, **_: object) -> None:
+        shard = create_autospec(hikari.impl.GatewayShardImpl, instance=True)
+        monkeypatch.setattr(bot, "shards", {0: shard, 2: shard})
+        loop = asyncio.get_event_loop()
+        loop.run_until_complete(start_and_read_the_stub(bot))
+        loop.close()
+
+    async def load(_: CommandMentions) -> None:
+        mentions_loaded_before.append(len(started))
+
+    monkeypatch.setattr(bot_main, "build_bot", build_and_keep_the_client)
+    monkeypatch.setattr(CommandMentions, "load", load)
+    monkeypatch.setattr(ConnectionProblems, "start", start)
+    monkeypatch.setattr(lightbulb.Client, "start", create_autospec(lightbulb.Client.start))
+    monkeypatch.setattr(hikari.GatewayBot, "run", run)
+    monkeypatch.setattr(hikari.GatewayBot, "shard_count", property(lambda _: 4))
+
+    assert bot_main.main([]) == 0
+    assert started == [([0, 2], 4)]
+    assert mentions_loaded_before == [0]
+    assert len(registered) == 1
+
+
+def test_the_problems_are_followed_when_the_command_mentions_cannot_load(
+    monkeypatch: pytest.MonkeyPatch, hub: Hub
+) -> None:
+    started: list[int] = []
+
+    def start(_: ConnectionProblems, shard_ids: Collection[int], shard_count: int) -> None:
+        started.append(shard_count)
+
+    async def load(_: CommandMentions) -> None:
+        raise hikari.InternalServerError(
+            url="https://discord.com/api/v10/applications/1/commands",
+            status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            headers={},
+            raw_body=b"",
+        )
+
+    async def start_the_bot(bot: hikari.GatewayBot) -> None:
+        await bot.event_manager.dispatch(hikari.StartedEvent(app=bot), return_tasks=True)
+
+    def run(bot: hikari.GatewayBot, **_: object) -> None:
+        loop = asyncio.get_event_loop()
+        loop.run_until_complete(start_the_bot(bot))
+        loop.close()
+
+    monkeypatch.setattr(CommandMentions, "load", load)
+    monkeypatch.setattr(ConnectionProblems, "start", start)
+    monkeypatch.setattr(lightbulb.Client, "start", create_autospec(lightbulb.Client.start))
+    monkeypatch.setattr(hikari.GatewayBot, "run", run)
+
+    assert bot_main.main([]) == 0
+    assert started == [0]
+
+
+def test_the_start_passes_the_guild_payloads_to_the_connection_problems(
+    monkeypatch: pytest.MonkeyPatch, hub: Hub
+) -> None:
+    remembered: list[str] = []
+
+    async def remember(_: ConnectionProblems, event: hikari.ShardPayloadEvent) -> None:
+        remembered.append(event.name)
+
+    async def receive_a_guild(bot: hikari.GatewayBot) -> None:
+        shard = create_autospec(hikari.impl.GatewayShardImpl, instance=True)
+        event = hikari.ShardPayloadEvent(app=bot, shard=shard, name="GUILD_CREATE", payload={"id": "1234"})
+        await bot.event_manager.dispatch(event, return_tasks=True)
+
+    def run(bot: hikari.GatewayBot, **_: object) -> None:
+        loop = asyncio.get_event_loop()
+        loop.run_until_complete(receive_a_guild(bot))
+        loop.close()
+
+    monkeypatch.setattr(ConnectionProblems, "remember_safety_alerts_channel", remember)
+    monkeypatch.setattr(hikari.GatewayBot, "run", run)
+
+    assert bot_main.main([]) == 0
+    assert remembered == ["GUILD_CREATE"]

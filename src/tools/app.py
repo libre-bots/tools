@@ -16,6 +16,7 @@ EXTENSIONS = (
     "librebots.kit.ext.mentions",
     "librebots.kit.ext.presence",
     "librebots.kit.ext.privacy",
+    "tools.ext.github",
 )
 INTENTS = hikari.Intents.GUILDS
 
