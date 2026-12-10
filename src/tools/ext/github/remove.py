@@ -116,7 +116,7 @@ class _Remove(
             lines.append(f"-# {with_icon(icons.markup('warning'), left)}")
         elif answer_lost:
             # Without the hub's answer the webhook comes from the earlier list, which a move may have outdated.
-            unconfirmed = catalog.text(locale, "tools-github-removed.cleanup-unconfirmed")
+            unconfirmed = catalog.text(locale, "tools-github-removed.cleanup-unconfirmed", channel=channel)
             lines.append(f"-# {with_icon(icons.markup('warning'), unconfirmed)}")
         layout = ui.Container(*(ui.TextDisplay(line) for line in lines), accent_color=info.accent_color)
         await ctx.respond(**ui.render([*hint, layout]), ephemeral=True)

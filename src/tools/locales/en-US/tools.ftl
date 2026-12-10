@@ -97,6 +97,10 @@ tools-github-channel-set = I now post GitHub's events for { $target } in { $chan
     .secret-moves = Whoever knows the connection's secret can now post in { $channel } through it; { $command } replaces the secret.
     .old-webhook = I could not delete my old webhook in { $channel }; you can delete it in that channel's settings under Integrations.
 
+tools-github-secret-unchecked = I replaced the secret but could not check that you may see it, so I am not showing it.
+    .title = Secret replaced, not shown
+    .hint = Someone who may manage webhooks in { $channel } has to run { $command } again; until then I refuse GitHub's deliveries.
+
 tools-github-secret-gone = The channel for { $target } was deleted, so a new secret is of no use yet.
     .title = Channel deleted
     .hint = Repair the connection with { $command } first.
@@ -105,7 +109,7 @@ tools-github-removed = I no longer post GitHub's events for { $target } in { $ch
     .title = Connection removed
     .hint = Delete the webhook in GitHub too, under Settings → Webhooks, or GitHub keeps sending to an address that no longer exists.
     .webhook-left = I could not delete my webhook in { $channel }; you can delete it in that channel's settings under Integrations.
-    .cleanup-unconfirmed = I could not confirm the cleanup in Discord; if a webhook "LibreTools" is left in a channel, delete it in that channel's settings under Integrations.
+    .cleanup-unconfirmed = I could not confirm that this connection's webhook "LibreTools" in { $channel } is gone. Other connections' webhooks have the same name, so delete only this one, in that channel's settings under Integrations.
 
 tools-github-starting = I'm still starting up and don't know this server's channels yet.
     .title = Just a moment

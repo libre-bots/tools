@@ -378,8 +378,9 @@ async def test_remove_finishes_when_the_hub_deleted_the_connection_without_answe
     bot.rest.delete_webhook.assert_awaited_once_with(WEBHOOK)
     assert answer.texts[0] == f"### {SUCCESS_ICON} Connection removed"
     assert answer.texts[3:] == [
-        f'-# {WARNING_ICON} I could not confirm the cleanup in Discord; if a webhook "LibreTools" is left in a '
-        "channel, delete it in that channel's settings under Integrations."
+        f'-# {WARNING_ICON} I could not confirm that this connection\'s webhook "LibreTools" in <#200> is gone. Other '
+        "connections' webhooks have the same name, so delete only this one, in that channel's settings under "
+        "Integrations."
     ]
 
 
@@ -391,8 +392,9 @@ async def test_remove_after_a_lost_answer_says_so_in_german(bot: GitHubBot, gith
     answer = await bot.command("remove", chosen_connection("hub"), locale=hikari.Locale.DE)
 
     assert answer.texts[3:] == [
-        f"-# {WARNING_ICON} Ob in Discord alles aufgeräumt ist, kann ich nicht bestätigen; ist in einem Kanal noch ein "
-        "Webhook „LibreTools“ übrig, lösche ihn in den Einstellungen des Kanals unter Integrationen."
+        f"-# {WARNING_ICON} Ich konnte nicht bestätigen, dass der Webhook „LibreTools“ dieser Verbindung in <#200> "
+        "gelöscht ist. Die Webhooks anderer Verbindungen heißen genauso, lösche deshalb nur diesen, in den "
+        "Einstellungen des Kanals unter Integrationen."
     ]
 
 

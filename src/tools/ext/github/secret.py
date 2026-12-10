@@ -16,6 +16,7 @@ from tools.ext.github.hub_calls import list_connections
 from tools.ext.github.replies import (
     connection_or_refusal,
     paused_hint,
+    refusal,
     secret_block,
     setup_steps,
     target_text,
@@ -78,8 +79,26 @@ class _Secret(
             await ctx.respond(**ui.render([*hint, layout]), ephemeral=True)
             return
         connection = rotated.connection
+        try:
+            access = await connection_access(bot, member, connection.channel_id)
+        except Exception:
+            _LOGGER.exception(
+                "Could not check the member's access to a connection with a new secret in channel %s of guild %s",
+                connection.channel_id,
+                guild_id,
+            )
+            layout = refusal(
+                catalog,
+                icons,
+                locale,
+                "tools-github-secret-unchecked",
+                channel=f"<#{connection.channel_id}>",
+                command=mentions.mention("github secret"),
+            )
+            await ctx.respond(**ui.render([*hint, layout]), ephemeral=True)
+            return
         # A /github channel in between may have moved the connection to a channel the member may not use.
-        if await connection_access(bot, member, connection.channel_id) is not Access.GRANTED:
+        if access is not Access.GRANTED:
             _LOGGER.info(
                 "Withheld the new secret of a connection that moved to channel %s of guild %s",
                 connection.channel_id,

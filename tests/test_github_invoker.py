@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import logging
+from http import HTTPStatus
+
 import hikari
 import pytest
 from github_bot import (
@@ -422,3 +425,42 @@ async def test_secret_shows_a_new_secret_only_for_the_channel_the_hub_names(
     else:
         assert answer.texts == UNKNOWN
         assert not [text for text in answer.texts if "secret-1" in text]
+
+
+@pytest.mark.parametrize("locale", [hikari.Locale.EN_US, hikari.Locale.DE])
+async def test_secret_is_not_shown_when_the_access_check_after_the_rotation_fails(
+    bot: GitHubBot, github: GitHub, caplog: pytest.LogCaptureFixture, locale: hikari.Locale
+) -> None:
+    fake, _ = github
+    connection(fake)
+    before_the_guild_arrives(bot)
+    bot.rest.fetch_channel.side_effect = [
+        bot.channel,
+        hikari.InternalServerError(
+            url="https://discord.com/api/v10/channels/200",
+            status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            headers={},
+            raw_body=b"",
+        ),
+    ]
+
+    with caplog.at_level(logging.ERROR):
+        answer = await bot.command("secret", HUB, locale=locale)
+
+    assert fake.rotated != []
+    assert not [text for text in answer.texts if "secret-1" in text]
+    assert "secret-1" not in caplog.text
+    if locale == hikari.Locale.EN_US:
+        assert answer.texts == [
+            f"### {ERROR_ICON} Secret replaced, not shown",
+            "I replaced the secret but could not check that you may see it, so I am not showing it.",
+            "-# Someone who may manage webhooks in <#200> has to run </github secret:900> again; until then I refuse "
+            "GitHub's deliveries.",
+        ]
+    else:
+        assert answer.texts == [
+            f"### {ERROR_ICON} Secret ersetzt, nicht gezeigt",
+            "Ich habe das Secret ersetzt, konnte aber nicht prüfen, ob du es sehen darfst, und zeige es deshalb nicht.",
+            "-# Wer in <#200> Webhooks verwalten darf, muss </github secret:900> noch einmal ausführen; bis dahin "
+            "lehne ich die Lieferungen von GitHub ab.",
+        ]
