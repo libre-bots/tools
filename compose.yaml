@@ -17,11 +17,18 @@ services:
       retries: 30
 
   hub:
-    image: ghcr.io/libre-bots/hub:0.4.0
+    image: ghcr.io/libre-bots/hub:0.5.0
     environment:
       DATABASE_URL: postgres://hub:hub@postgres:5432/hub?sslmode=disable
       HUB_BOT_TOKENS: tools=48122b3f540810ff65b64a3e31466d4ec57330bfa72f64e9c1e1d5e519a7b597
-    stop_grace_period: 15s
+      HUB_HTTP_ADDR: ":8080"
+      HUB_PUBLIC_URL: http://localhost:8080
+      HUB_ENCRYPTION_KEY_FILE: /run/secrets/encryption_key
+    secrets:
+      - encryption_key
+    ports:
+      - "127.0.0.1:8080:8080"
+    stop_grace_period: 60s
     depends_on:
       postgres:
         condition: service_healthy
@@ -58,6 +65,8 @@ secrets:
     file: ./secrets/discord_token
   hub_token:
     file: ./secrets/hub_token
+  encryption_key:
+    file: ./secrets/encryption_key
 
 volumes:
   postgres-data:

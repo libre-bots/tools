@@ -11,7 +11,7 @@ dependencies = [
     "hikari>=2.7.0",
     "hikari-lightbulb>=3.2.7",
     "hikari-risa>=1.4.0",
-    "librebots-hub>=0.4.0",
+    "librebots-hub>=0.5.0",
     "librebots-kit>=0.7.1",
 ]
 
@@ -44,7 +44,7 @@ override-dependencies = ["hikari>=2.7.0"]
 asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 testpaths = ["tests"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "dev"]
 
 [tool.ruff]
 line-length = 120
@@ -59,7 +59,7 @@ required-imports = ["from __future__ import annotations"]
 [tool.pyright]
 pythonVersion = "3.15"
 typeCheckingMode = "strict"
-include = ["src/tools", "tests"]
-extraPaths = ["src", "tests"]
+include = ["src/tools", "tests", "dev"]
+extraPaths = ["src", "tests", "dev"]
 venvPath = "."
 venv = ".venv"
