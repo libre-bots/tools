@@ -99,7 +99,7 @@ tools-github-channel-set = I now post GitHub's events for { $target } in { $chan
 
 tools-github-secret-unchecked = I replaced the secret but could not check that you may see it, so I am not showing it.
     .title = Secret replaced, not shown
-    .hint = Someone who may manage webhooks in { $channel } has to run { $command } again; until then I refuse GitHub's deliveries.
+    .hint = Someone who may manage webhooks in the connection's channel has to run { $command } again; until then I refuse GitHub's deliveries.
 
 tools-github-secret-gone = The channel for { $target } was deleted, so a new secret is of no use yet.
     .title = Channel deleted

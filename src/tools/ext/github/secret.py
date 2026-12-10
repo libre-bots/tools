@@ -81,19 +81,15 @@ class _Secret(
         connection = rotated.connection
         try:
             access = await connection_access(bot, member, connection.channel_id)
-        except Exception:
-            _LOGGER.exception(
-                "Could not check the member's access to a connection with a new secret in channel %s of guild %s",
-                connection.channel_id,
+        except Exception as exc:
+            # The connection may have moved to a channel the member cannot see, so nothing here names it.
+            _LOGGER.warning(
+                "Could not check the member's access to a connection of guild %s with a new secret: %s",
                 guild_id,
+                type(exc).__name__,
             )
             layout = refusal(
-                catalog,
-                icons,
-                locale,
-                "tools-github-secret-unchecked",
-                channel=f"<#{connection.channel_id}>",
-                command=mentions.mention("github secret"),
+                catalog, icons, locale, "tools-github-secret-unchecked", command=mentions.mention("github secret")
             )
             await ctx.respond(**ui.render([*hint, layout]), ephemeral=True)
             return

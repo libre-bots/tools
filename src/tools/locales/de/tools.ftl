@@ -99,7 +99,7 @@ tools-github-channel-set = Ich poste die Events von GitHub für { $target } jetz
 
 tools-github-secret-unchecked = Ich habe das Secret ersetzt, konnte aber nicht prüfen, ob du es sehen darfst, und zeige es deshalb nicht.
     .title = Secret ersetzt, nicht gezeigt
-    .hint = Wer in { $channel } Webhooks verwalten darf, muss { $command } noch einmal ausführen; bis dahin lehne ich die Lieferungen von GitHub ab.
+    .hint = Wer im Kanal der Verbindung Webhooks verwalten darf, muss { $command } noch einmal ausführen; bis dahin lehne ich die Lieferungen von GitHub ab.
 
 tools-github-secret-gone = Der Kanal für { $target } wurde gelöscht, deshalb nützt ein neues Secret noch nichts.
     .title = Kanal gelöscht

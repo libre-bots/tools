@@ -454,13 +454,44 @@ async def test_secret_is_not_shown_when_the_access_check_after_the_rotation_fail
         assert answer.texts == [
             f"### {ERROR_ICON} Secret replaced, not shown",
             "I replaced the secret but could not check that you may see it, so I am not showing it.",
-            "-# Someone who may manage webhooks in <#200> has to run </github secret:900> again; until then I refuse "
-            "GitHub's deliveries.",
+            "-# Someone who may manage webhooks in the connection's channel has to run </github secret:900> again; "
+            "until then I refuse GitHub's deliveries.",
         ]
     else:
         assert answer.texts == [
             f"### {ERROR_ICON} Secret ersetzt, nicht gezeigt",
             "Ich habe das Secret ersetzt, konnte aber nicht prüfen, ob du es sehen darfst, und zeige es deshalb nicht.",
-            "-# Wer in <#200> Webhooks verwalten darf, muss </github secret:900> noch einmal ausführen; bis dahin "
-            "lehne ich die Lieferungen von GitHub ab.",
+            "-# Wer im Kanal der Verbindung Webhooks verwalten darf, muss </github secret:900> noch einmal ausführen; "
+            "bis dahin lehne ich die Lieferungen von GitHub ab.",
         ]
+
+
+async def test_a_failed_check_after_a_move_to_a_hidden_channel_names_neither_channel_nor_secret(
+    bot: GitHubBot, github: GitHub, caplog: pytest.LogCaptureFixture
+) -> None:
+    fake, _ = github
+    connection(fake)
+    staff = text_channel(NEW_CHANNEL, "staff")
+    staff.permission_overwrites = {CALLER: NO_VIEW}
+    bot.channels[NEW_CHANNEL] = staff
+    fake.moved_after_listing["hub"] = Webhook(channel_id=NEW_CHANNEL, webhook_id=611, token="moved")
+    before_the_guild_arrives(bot)
+    bot.rest.fetch_channel.side_effect = [
+        bot.channel,
+        hikari.InternalServerError(
+            url="https://discord.com/api/v10/channels/201",
+            status=HTTPStatus.INTERNAL_SERVER_ERROR,
+            headers={},
+            raw_body=b"",
+        ),
+    ]
+
+    with caplog.at_level(logging.DEBUG, logger="tools"):
+        answer = await bot.command("secret", HUB)
+
+    assert answer.texts[0] == f"### {ERROR_ICON} Secret replaced, not shown"
+    assert fake.rotated != []
+    for shown in (*answer.texts, caplog.text):
+        assert "201" not in shown
+        assert "staff" not in shown
+        assert "secret-1" not in shown
