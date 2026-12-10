@@ -137,8 +137,8 @@ organisation, that `/github list` shows.
 ## Releases
 
 Every pull request adds a changelog fragment to `changes/`, as the
-[contributing guide](https://github.com/libre-bots/.github/blob/main/CONTRIBUTING.md#changelog-fragments) describes;
-CI fails without one. A maintainer runs `release` in the Actions tab on `main` and chooses `patch`, `minor` or
+[contributing guide](https://github.com/libre-bots/.github/blob/main/CONTRIBUTING.md#changelog-fragments) describes,
+except Renovate's pull requests and the release pull requests; for any other, CI fails without one. A maintainer runs `release` in the Actions tab on `main` and chooses `patch`, `minor` or
 `major`, optionally as a release candidate. The run opens a release pull request that turns the fragments into a
 section of `CHANGELOG.md`. Merging it publishes the image `ghcr.io/libre-bots/tools` and the GitHub release, and
 announces the release on Discord unless it is a release candidate.
